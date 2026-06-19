@@ -25,6 +25,8 @@ To run manually later, use **`run.bat`**.
 | **Left-click** tray icon | Trigger the configured WLED preset |
 | **Right-click** tray icon | Open menu (Settings, Quit) |
 
+In **Settings**, the **Run automatically when Windows starts** checkbox is on by default. Uncheck it to run only for the current session — after a reboot, the app will not start until you run `run.bat` or `setup.bat` again.
+
 The app runs silently — no toast notifications on each click.
 
 ## Configuration
@@ -35,7 +37,8 @@ Settings are stored in `config.json` and can be edited from the tray menu (**Set
 {
   "ip": "10.0.0.112",
   "preset_id": 100,
-  "api_command": ""
+  "api_command": "",
+  "startup_enabled": true
 }
 ```
 
@@ -44,6 +47,7 @@ Settings are stored in `config.json` and can be edited from the tray menu (**Set
 | `ip` | WLED controller IP on your LAN |
 | `preset_id` | Preset / virtual button ID in WLED (1–250) |
 | `api_command` | Optional override. Leave empty to auto-load the command from WLED |
+| `startup_enabled` | When `true`, app starts automatically at Windows login (default) |
 
 ### API-command presets
 

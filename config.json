@@ -1,4 +1,6 @@
 {
   "ip": "10.0.0.112",
-  "preset_id": 100
+  "preset_id": 100,
+  "api_command": "",
+  "startup_enabled": true
 }

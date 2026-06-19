@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import subprocess
 import sys
 import threading
 import time
@@ -21,12 +23,14 @@ DEFAULT_CONFIG = {
     "ip": "10.0.0.112",
     "preset_id": 100,
     "api_command": "",
+    "startup_enabled": True,
 }
 
 _icon: pystray.Icon | None = None
 _settings_open = False
 _preset_cache: dict[str, tuple[float, dict]] = {}
 PRESET_CACHE_TTL = 60.0
+STARTUP_SHORTCUT_NAME = "WLED Button.lnk"
 
 
 def load_config() -> dict:
@@ -44,6 +48,54 @@ def save_config(config: dict) -> None:
     with CONFIG_PATH.open("w", encoding="utf-8") as fh:
         json.dump(config, fh, indent=2)
         fh.write("\n")
+
+
+def startup_shortcut_path() -> Path:
+    appdata = os.environ.get("APPDATA", "")
+    return (
+        Path(appdata)
+        / "Microsoft"
+        / "Windows"
+        / "Start Menu"
+        / "Programs"
+        / "Startup"
+        / STARTUP_SHORTCUT_NAME
+    )
+
+
+def apply_startup_setting(enabled: bool) -> None:
+    shortcut = startup_shortcut_path()
+    if enabled:
+        pythonw = APP_DIR / "venv" / "Scripts" / "pythonw.exe"
+        script = APP_DIR / "wled_button.py"
+        ps_script = APP_DIR / "create_startup_shortcut.ps1"
+        if not pythonw.exists():
+            raise FileNotFoundError(
+                "Python environment not found. Run setup.bat first."
+            )
+        flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+        subprocess.run(
+            [
+                "powershell",
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                str(ps_script),
+                "-AppDir",
+                str(APP_DIR),
+                "-Pythonw",
+                str(pythonw),
+                "-Script",
+                str(script),
+                "-ShortcutPath",
+                str(shortcut),
+            ],
+            check=True,
+            creationflags=flags,
+        )
+    elif shortcut.exists():
+        shortcut.unlink()
 
 
 def create_icon_image() -> Image.Image:
@@ -199,16 +251,24 @@ def _settings_dialog() -> None:
     command_entry = ttk.Entry(frame, textvariable=command_var, width=28)
     command_entry.grid(row=5, column=0, sticky="ew", pady=(0, 10))
 
+    startup_var = tk.BooleanVar(value=bool(config.get("startup_enabled", True)))
+    startup_check = ttk.Checkbutton(
+        frame,
+        text="Run automatically when Windows starts",
+        variable=startup_var,
+    )
+    startup_check.grid(row=6, column=0, sticky="w", pady=(0, 10))
+
     ttk.Label(
         frame,
         text="Leave command empty to auto-load from the WLED preset.\n"
         "Left-click tray icon → trigger  |  Right-click → menu",
         wraplength=280,
         foreground="#555555",
-    ).grid(row=6, column=0, sticky="w", pady=(0, 12))
+    ).grid(row=7, column=0, sticky="w", pady=(0, 12))
 
     button_row = ttk.Frame(frame)
-    button_row.grid(row=7, column=0, sticky="e")
+    button_row.grid(row=8, column=0, sticky="e")
 
     def on_save() -> None:
         ip = ip_var.get().strip()
@@ -229,7 +289,18 @@ def _settings_dialog() -> None:
             "ip": ip,
             "preset_id": preset_id,
             "api_command": command_var.get().strip(),
+            "startup_enabled": startup_var.get(),
         }
+        try:
+            apply_startup_setting(saved["startup_enabled"])
+        except (FileNotFoundError, subprocess.CalledProcessError, OSError) as exc:
+            messagebox.showerror(
+                "WLED Button",
+                f"Could not update startup setting:\n{exc}",
+                parent=root,
+            )
+            return
+
         save_config(saved)
         _preset_cache.pop(ip, None)
         update_tray_title(saved)
